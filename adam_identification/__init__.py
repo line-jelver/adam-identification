@@ -74,7 +74,7 @@ if TYPE_CHECKING:
     import ase
     import pymatgen.core
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 
 def batch_identify(
