@@ -15,6 +15,7 @@ _STATUS: ContextVar[Callable[[str], None] | None] = ContextVar("retrieval_status
 
 _SOURCE_MESSAGE = {
     MaterialSource.MC3D: "Searching MC3D…",
+    MaterialSource.MC2D: "Searching MC2D…",
     MaterialSource.MATERIALS_PROJECT: "Searching Materials Project…",
     MaterialSource.PUBCHEM: "Searching PubChem…",
 }

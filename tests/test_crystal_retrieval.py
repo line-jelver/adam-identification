@@ -272,7 +272,14 @@ class TestHydrate:
 
 
 class TestRetrievalStatus:
-    def test_search_announces_the_provider(self) -> None:
+    @pytest.mark.parametrize(
+        ("source", "message"),
+        [
+            (MaterialSource.MC3D, "Searching MC3D…"),
+            (MaterialSource.MC2D, "Searching MC2D…"),
+        ],
+    )
+    def test_search_announces_the_provider(self, source: MaterialSource, message: str) -> None:
         from adam_identification.database.retrieval_status import (
             bind_retrieval_status,
             reset_retrieval_status,
@@ -281,11 +288,11 @@ class TestRetrievalStatus:
         messages: list[str] = []
         token = bind_retrieval_status(messages.append)
         try:
-            provider = _FakeProvider(MaterialSource.MC3D, candidates=[])
+            provider = _FakeProvider(source, candidates=[])
             CrystalRetriever([provider]).search("Si", 5)
         finally:
             reset_retrieval_status(token)
-        assert messages == ["Searching MC3D…"]
+        assert messages == [message]
 
 
 class TestGetById:
@@ -321,6 +328,70 @@ class TestGetById:
 
         with pytest.raises(DatabaseAPIError):
             retriever.get_by_id("mp-149")
+
+
+class TestIdOnlyProviders:
+    """An ID-only provider answers explicit IDs under ``auto`` and is never searched."""
+
+    def test_auto_resolves_id_through_id_only_provider(self) -> None:
+        mc3d = _FakeProvider(MaterialSource.MC3D)
+        mc2d = _FakeProvider(MaterialSource.MC2D)
+        retriever = CrystalRetriever([mc3d], id_only_providers=[mc2d])
+
+        with pytest.raises(MaterialNotFoundError):
+            retriever.get_by_id("mc2d-204")
+        assert mc2d.get_by_id_calls == 1
+        assert mc3d.get_by_id_calls == 0
+
+    def test_auto_never_searches_id_only_provider(self) -> None:
+        mc3d = _FakeProvider(MaterialSource.MC3D)
+        mc2d = _FakeProvider(
+            MaterialSource.MC2D, candidates=[_candidate(MaterialSource.MC2D, "mc2d-247")]
+        )
+        retriever = CrystalRetriever([mc3d], id_only_providers=[mc2d])
+
+        result = retriever.search("WSe2", max_results=20)
+
+        assert result.candidates == []
+        assert mc3d.search_calls == 1
+        assert mc2d.search_calls == 0
+
+    def test_pinned_policy_rejects_id_of_id_only_provider(self) -> None:
+        mc3d = _FakeProvider(MaterialSource.MC3D)
+        mc2d = _FakeProvider(MaterialSource.MC2D)
+        retriever = CrystalRetriever(
+            [mc3d], policy=CrystalSourcePolicy.MC3D, id_only_providers=[mc2d]
+        )
+
+        with pytest.raises(DatabaseAPIError, match="not available under crystal-source policy"):
+            retriever.get_by_id("mc2d-204")
+        assert mc2d.get_by_id_calls == 0
+
+    def test_mc2d_policy_searches_only_mc2d(self) -> None:
+        mc2d = _FakeProvider(
+            MaterialSource.MC2D,
+            candidates=[
+                _candidate(MaterialSource.MC2D, "mc2d-9", space_group_number=164),
+                _candidate(MaterialSource.MC2D, "mc2d-2", space_group_number=187),
+            ],
+        )
+        retriever = CrystalRetriever([mc2d], policy=CrystalSourcePolicy.MC2D)
+
+        result = retriever.search("MoS2", max_results=20)
+
+        # MC2D candidates keep the order the database returned them in.
+        assert [c.source_id for c in result.candidates] == ["mc2d-9", "mc2d-2"]
+        assert mc2d.search_calls == 1
+
+    def test_close_closes_id_only_providers(self) -> None:
+        mc3d = _FakeProvider(MaterialSource.MC3D)
+        mc2d = _FakeProvider(MaterialSource.MC2D)
+        mc2d.close = MagicMock()  # type: ignore[attr-defined]
+        retriever = CrystalRetriever([mc3d], id_only_providers=[mc2d])
+
+        retriever.close()
+
+        mc2d.close.assert_called_once()
 
 
 class TestClose:
@@ -374,6 +445,43 @@ class TestBuildCrystalRetriever:
             assert isinstance(retriever._providers[1], MaterialsProjectCrystalProvider)  # noqa: SLF001
         finally:
             retriever._providers[0].close()  # noqa: SLF001
+
+    def test_auto_adds_mc2d_for_explicit_ids_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from adam_identification.database.mc2d import MC2DClient
+        from adam_identification.database.mc3d import MC3DClient
+
+        monkeypatch.setattr(
+            "adam_identification.database.crystal_retrieval.settings", _settings_with_mp_key(None)
+        )
+        retriever = build_crystal_retriever(crystal_source="auto")
+        try:
+            assert [type(p) for p in retriever._providers] == [MC3DClient]  # noqa: SLF001
+            assert [type(p) for p in retriever._id_only_providers] == [MC2DClient]  # noqa: SLF001
+        finally:
+            retriever.close()
+
+    def test_mc2d_includes_only_mc2d(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from adam_identification.database.mc2d import MC2DClient
+
+        monkeypatch.setattr(
+            "adam_identification.database.crystal_retrieval.settings",
+            _settings_with_mp_key("test-key"),
+        )
+        with (
+            patch(
+                "adam_identification.database.crystal_retrieval.MaterialsProjectClient"
+            ) as mock_mp,
+            patch("adam_identification.database.crystal_retrieval.MC3DClient") as mock_mc3d,
+        ):
+            retriever = build_crystal_retriever(crystal_source="mc2d")
+        try:
+            mock_mp.assert_not_called()
+            mock_mc3d.assert_not_called()
+            assert retriever.policy == "mc2d"
+            assert [type(p) for p in retriever._providers] == [MC2DClient]  # noqa: SLF001
+            assert retriever._id_only_providers == []  # noqa: SLF001
+        finally:
+            retriever.close()
 
     def test_mc3d_ignores_mp_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(
@@ -441,14 +549,14 @@ class TestBuildCrystalRetriever:
 class TestLooksLikeExplicitCrystalId:
     @pytest.mark.parametrize(
         "text",
-        ["mc3d-18058", "mp-149", "MC3D-1", " mp-149 ", "Mp-149"],
+        ["mc3d-18058", "mc2d-204", "mp-149", "MC3D-1", "MC2D-1", " mp-149 ", "Mp-149"],
     )
     def test_matches(self, text: str) -> None:
         assert looks_like_explicit_crystal_id(text) is True
 
     @pytest.mark.parametrize(
         "text",
-        ["TiO2", "silicon", "mp149", "mc3d-", "mp-abc", "rutile mp-149", ""],
+        ["TiO2", "silicon", "mp149", "mc3d-", "mc2d-", "mc1d-5", "mp-abc", "rutile mp-149", ""],
     )
     def test_does_not_match(self, text: str) -> None:
         assert looks_like_explicit_crystal_id(text) is False
