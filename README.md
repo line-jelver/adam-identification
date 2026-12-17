@@ -195,7 +195,7 @@ adam-identify --batch queries.txt --model gemini-3.1-pro-preview --concurrency 5
 adam-identify --batch queries.txt --model gemini-3.1-pro-preview --save-dir structures/
 
 # Two-dimensional crystals from Materials Cloud MC2D, by description or by ID
-adam-identify "MoS2 monolayer" --model gemini-3.1-pro-preview --crystal-source mc2d
+adam-identify "monolayer WSe2" --model gemini-3.1-pro-preview --crystal-source mc2d
 adam-identify mc2d-204 --model gemini-3.1-pro-preview
 
 # List available providers
