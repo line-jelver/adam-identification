@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner
@@ -82,3 +83,21 @@ def test_materials_project_without_key_does_not_create_work_dir(
     assert result.exit_code == 1
     assert "MATERIALS_PROJECT_API_KEY" in result.output
     assert not work.exists()
+
+
+def test_crystal_source_mc2d_is_forwarded(tmp_path: Path) -> None:
+    with patch("adam_identification.cli._run_single") as run_single:
+        result = runner.invoke(
+            app,
+            [
+                "mc2d-204",
+                "--model",
+                "gemini-2.5-flash-lite",
+                "--crystal-source",
+                "mc2d",
+                "--work-dir",
+                str(tmp_path / "work"),
+            ],
+        )
+    assert result.exit_code == 0
+    assert run_single.call_args.kwargs["crystal_source"] == "mc2d"

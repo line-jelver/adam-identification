@@ -44,6 +44,7 @@ class MaterialIdentity(BaseModel):
     source: str | None = None
     mp_id: str | None = None
     mc3d_id: str | None = None
+    mc2d_id: str | None = None
     pc_cid: str | None = None
     material_type: Literal["crystal", "molecule"] | None = None
     space_group: str | None = None
@@ -250,6 +251,7 @@ class Trace(BaseModel):
             source=source_str,
             mp_id=material.mp_id,
             mc3d_id=material.mc3d_id,
+            mc2d_id=material.mc2d_id,
             pc_cid=str(material.pc_cid) if material.pc_cid is not None else None,
             material_type=material.material_type,
             space_group=space_group,

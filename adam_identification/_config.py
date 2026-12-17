@@ -55,7 +55,8 @@ class Settings:
         openrouter_api_key: OpenRouter API key (access to 300+ models).
         materials_project_api_key: Materials Project API key. Required only
             for ``--crystal-source materials-project``, or included under
-            ``auto`` when already set. MC3D needs no key. Get yours at
+            ``auto`` when already set. MC3D and MC2D need no key.
+            Get yours at
             https://next-gen.materialsproject.org/api
     """
 

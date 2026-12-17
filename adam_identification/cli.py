@@ -120,7 +120,10 @@ def identify_cmd(
         str,
         typer.Option(
             "--crystal-source",
-            help="auto (MC3D, then Materials Project if a key is set), mc3d, or materials-project.",
+            help=(
+                "auto (MC3D, then Materials Project if a key is set), mc3d, "
+                "mc2d (two-dimensional crystals), or materials-project."
+            ),
         ),
     ] = "auto",
     mc3d_dataset: Annotated[

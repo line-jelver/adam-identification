@@ -1,7 +1,8 @@
 """adam-identification: database-grounded LLM agent for atomistic structure identification.
 
 Identifies crystals and molecules from natural-language descriptions by
-combining a language model with the Materials Project and PubChem databases.
+combining a language model with the Materials Cloud (MC3D and MC2D), Materials
+Project and PubChem databases.
 Implements the database-grounded workflow described in:
 
     Line Jelver et al., "Database-grounded language-model agents for robust
@@ -29,7 +30,7 @@ API keys are loaded from environment variables or a ``.env`` file:
     OPENAI_API_KEY            (for OpenAI models)
     ANTHROPIC_API_KEY         (for Claude models)
     OPENROUTER_API_KEY        (for DeepSeek, Kimi, Qwen, and others)
-    MATERIALS_PROJECT_API_KEY (optional; MC3D needs no key. Required for
+    MATERIALS_PROJECT_API_KEY (optional; MC3D and MC2D need no key. Required for
                               --crystal-source materials-project, and used as
                               the auto fallback when set)
 
@@ -164,10 +165,12 @@ def identify(
         mp_api_key: Materials Project API key override. Used when
             ``crystal_source`` is ``materials-project``, or as the ``auto``
             fallback when set.
-        crystal_source: ``auto`` (default), ``mc3d``, or ``materials-project``.
+        crystal_source: ``auto`` (default), ``mc3d``, ``mc2d``, or
+            ``materials-project``. ``auto`` never searches MC2D, the database
+            of two-dimensional crystals, but resolves an ``mc2d-<n>`` ID.
         mc3d_dataset: MC3D dataset ``pbe-v1``, ``pbesol-v1``, or ``pbesol-v2``
             (default). This selects the published database, not an execution
-            exchange-correlation functional.
+            exchange-correlation functional. Unused with ``mc2d``.
         minimal_interaction: When ``True``, always select and flag
             ``trace.needs_review``.
         work_dir: When set, write ``adam.json`` and a structure file here.
