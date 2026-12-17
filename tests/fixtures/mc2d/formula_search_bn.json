@@ -1,0 +1,113 @@
+{
+  "data": [
+    {
+      "id": "04b28fdc-d42b-4904-95b1-efb3627236f7",
+      "relationships": null,
+      "links": null,
+      "type": "structures",
+      "attributes": {
+        "chemical_formula_reduced": "BN",
+        "dimension_types": [
+          1,
+          1,
+          0
+        ],
+        "lattice_vectors": [
+          [
+            2.5093001786024,
+            7.01468252551813e-14,
+            0.0
+          ],
+          [
+            -1.2546500892512,
+            2.17311770036868,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            19.9999999999999
+          ]
+        ],
+        "cartesian_site_positions": [
+          [
+            4.26110520071097e-14,
+            1.44874513354586,
+            9.99999999999997
+          ],
+          [
+            1.25465008935116,
+            0.724372566822898,
+            9.99999999999997
+          ]
+        ],
+        "nsites": 2,
+        "species": [
+          {
+            "name": "B",
+            "chemical_symbols": [
+              "B"
+            ],
+            "concentration": [
+              1.0
+            ],
+            "mass": null,
+            "original_name": null,
+            "attached": null,
+            "nattached": null
+          },
+          {
+            "name": "N",
+            "chemical_symbols": [
+              "N"
+            ],
+            "concentration": [
+              1.0
+            ],
+            "mass": null,
+            "original_name": null,
+            "attached": null,
+            "nattached": null
+          }
+        ],
+        "species_at_sites": [
+          "B",
+          "N"
+        ],
+        "structure_features": [],
+        "_mcloud_band_gap": 4.67805515529338
+      }
+    }
+  ],
+  "meta": {
+    "query": {
+      "representation": "/main/mc2d/v1/structures?filter=chemical_formula_reduced%3D%22BN%22&page_limit=20&response_fields=chemical_formula_reduced%2Clattice_vectors%2Ccartesian_site_positions%2Cspecies%2Cspecies_at_sites%2Cnsites%2Cstructure_features%2Cdimension_types%2C_mcloud_band_gap"
+    },
+    "api_version": "1.2.0",
+    "more_data_available": false,
+    "schema": "https://schemas.optimade.org/openapi/v1.2.0/optimade.json",
+    "time_stamp": "2026-11-10T15:36:57.880435",
+    "data_returned": 1,
+    "provider": {
+      "name": "Materials Cloud",
+      "description": "A platform for Open Science built for seamless sharing of resources in computational materials science",
+      "prefix": "mcloud",
+      "homepage": "https://www.materialscloud.org/"
+    },
+    "data_available": 2683,
+    "implementation": {
+      "name": "OPTIMADE Python Tools",
+      "version": "1.4.1",
+      "homepage": "https://optimade.org/optimade-python-tools",
+      "source_url": "https://github.com/Materials-Consortia/optimade-python-tools",
+      "maintainer": {
+        "email": "dev@optimade.org"
+      },
+      "issue_tracker": "https://github.com/Materials-Consortia/optimade-python-tools/issues"
+    }
+  },
+  "included": [],
+  "links": {
+    "next": null
+  }
+}

@@ -1,8 +1,8 @@
 """Unified material data model for adam-identification.
 
 Defines the ``Material`` Pydantic model and its nested structure and properties
-models. Database clients (Materials Project, PubChem) return ``Material``
-instances. :func:`~adam_identification.output.to_ase` and
+models. Database clients (MC3D, MC2D, Materials Project, PubChem)
+return ``Material`` instances. :func:`~adam_identification.output.to_ase` and
 :func:`~adam_identification.output.to_pymatgen` convert these to simulation
 objects.
 
@@ -21,6 +21,10 @@ Cross-references
 ----------------
 - ``adam_identification.database.materials_project`` — populates ``CrystalStructure``
   and ``MaterialsProjectProperties``.
+- ``adam_identification.database.mc3d``              — populates ``CrystalStructure``
+  and ``MC3DProperties``.
+- ``adam_identification.database.mc2d``              — populates ``CrystalStructure``
+  and ``MC2DProperties``.
 - ``adam_identification.database.pubchem``           — populates ``MoleculeStructure``.
 """
 
@@ -39,6 +43,7 @@ class MaterialSource(StrEnum):
 
     MATERIALS_PROJECT = "materials_project"
     MC3D = "mc3d"
+    MC2D = "mc2d"
     PUBCHEM = "pubchem"
     PUBCHEM_QC = "pubchem_qc"
     USER_INPUT = "user_input"  # reserved for post-MVP user-supplied structures
@@ -234,6 +239,24 @@ class MC3DProperties(BaseProperties):
     aiida_node_url: str | None = None
 
 
+class MC2DProperties(BaseProperties):
+    """Record data from Materials Cloud MC2D for a two-dimensional crystal.
+
+    Applies to crystals only. An MC2D structure is a DFT-relaxed monolayer
+    stored in a three-dimensional cell whose third lattice vector spans the
+    vacuum between periodic images.
+
+    ``band_gap`` is ``None`` when MC2D reports none for the entry.
+    """
+
+    source: Literal[MaterialSource.MC2D] = MaterialSource.MC2D
+    method: str  # "pbe-v1" — required, no default
+
+    structure_uuid: str
+    dimension_types: list[int]  # periodicity of each lattice vector; [1, 1, 0] for a monolayer
+    band_gap: float | None = None  # eV; PBE
+
+
 class PubChemQCProperties(BaseProperties):
     """Molecular electronic properties from the PubChemQC dataset.
 
@@ -264,7 +287,7 @@ class PubChemQCProperties(BaseProperties):
 # from JSON/dicts (model_validate). Without the discriminator, Pydantic would
 # produce bare BaseProperties instances and silently drop subclass-specific fields.
 AnyProperties = Annotated[
-    MaterialsProjectProperties | MC3DProperties | PubChemQCProperties,
+    MaterialsProjectProperties | MC3DProperties | MC2DProperties | PubChemQCProperties,
     Field(discriminator="source"),
 ]
 
@@ -319,6 +342,7 @@ class Material(BaseModel):
     # ── Database identifiers (prefixed — source-specific keys only) ────────────
     mp_id: str | None = None  # Materials Project ID, e.g. "mp-149"
     mc3d_id: str | None = None  # MC3D ID, e.g. "mc3d-18058"
+    mc2d_id: str | None = None  # MC2D ID, e.g. "mc2d-204"
     pc_cid: int | None = None  # PubChem Compound ID
 
     # ── Structure ──────────────────────────────────────────────────────────────
@@ -352,15 +376,17 @@ class Material(BaseModel):
     def primary_id(self) -> str | None:
         """Return the identifier associated with :attr:`source`.
 
-        Returns ``mp_id`` for Materials Project, ``mc3d_id`` for MC3D, and the
-        string form of ``pc_cid`` for PubChem/PubChemQC. ``None`` for sources
-        without an applicable database ID, or when the expected ID field was
-        never populated.
+        Returns ``mp_id`` for Materials Project, ``mc3d_id`` for MC3D,
+        ``mc2d_id`` for MC2D, and the string form of ``pc_cid`` for
+        PubChem/PubChemQC. ``None`` for sources without an applicable
+        database ID, or when the expected ID field was never populated.
         """
         if self.source == MaterialSource.MATERIALS_PROJECT:
             return self.mp_id
         if self.source == MaterialSource.MC3D:
             return self.mc3d_id
+        if self.source == MaterialSource.MC2D:
+            return self.mc2d_id
         if self.source in (MaterialSource.PUBCHEM, MaterialSource.PUBCHEM_QC):
             return str(self.pc_cid) if self.pc_cid is not None else None
         return None

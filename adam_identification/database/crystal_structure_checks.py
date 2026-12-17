@@ -6,9 +6,12 @@ mapped structures to the same standard rather than each reimplementing its
 own version of the same rule.
 
 Cross-references:
-    - ``adam_identification.database.apis.mc3d`` — uses these to map MC3D's raw API
+    - ``adam_identification.database.mc3d`` — uses these to map MC3D's raw API
       responses into ``Material``.
-    - ``adam_identification.database.apis.materials_project`` — Materials Project's summary
+    - ``adam_identification.database.mc2d`` — same for MC2D, which also
+      computes each structure's space group with :func:`space_group_from_cell`
+      because the database's OPTIMADE records carry none.
+    - ``adam_identification.database.materials_project`` — Materials Project's summary
       API already reports the crystal system directly, and its underlying
       pymatgen ``Structure`` objects already refuse to expose a single
       chemical symbol for a disordered site, so it does not currently need
@@ -18,6 +21,8 @@ Cross-references:
 from __future__ import annotations
 
 from collections.abc import Sequence
+
+import spglib
 
 from adam_identification.exceptions import DatabaseAPIError
 
@@ -88,4 +93,49 @@ def assert_ordered_site(
     return chemical_symbols[0]
 
 
-__all__ = ["assert_ordered_site", "crystal_system_from_space_group_number"]
+def space_group_from_cell(
+    lattice_vectors: Sequence[Sequence[float]],
+    fractional_positions: Sequence[Sequence[float]],
+    elements: Sequence[str],
+    *,
+    symprec: float,
+) -> tuple[str, int]:
+    """Return the space group spglib finds for a periodic cell.
+
+    Args:
+        lattice_vectors: 3x3 matrix; rows are the lattice basis vectors in Å.
+        fractional_positions: One fractional ``(x, y, z)`` per site.
+        elements: Chemical symbol of each site, same order as
+            ``fractional_positions``.
+        symprec: Distance tolerance in Å within which two sites count as
+            symmetry-equivalent.
+
+    Returns:
+        ``(symbol, number)``: the Hermann-Mauguin symbol (e.g. ``"P-6m2"``)
+        and the International Tables number (e.g. ``187``).
+
+    Raises:
+        DatabaseAPIError: If spglib cannot assign a space group to the cell.
+    """
+    labels = {element: index for index, element in enumerate(sorted(set(elements)))}
+    cell = (
+        [[float(value) for value in row] for row in lattice_vectors],
+        [[float(value) for value in row] for row in fractional_positions],
+        [labels[element] for element in elements],
+    )
+    try:
+        dataset = spglib.get_symmetry_dataset(cell, symprec=symprec)
+    except spglib.SpglibError as error:
+        raise DatabaseAPIError(
+            f"spglib could not assign a space group at symprec={symprec} Å: {error}"
+        ) from error
+    if dataset is None:
+        raise DatabaseAPIError(f"spglib could not assign a space group at symprec={symprec} Å.")
+    return str(dataset.international), int(dataset.number)
+
+
+__all__ = [
+    "assert_ordered_site",
+    "crystal_system_from_space_group_number",
+    "space_group_from_cell",
+]

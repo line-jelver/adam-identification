@@ -1,22 +1,24 @@
 """Private wire models and pure mapping helpers for the MC3D API client.
 
 These Pydantic models validate raw JSON from MC3D's OPTIMADE and MCXD-metadata
-HTTP APIs before :class:`~adam_identification.database.apis.mc3d.MC3DClient` maps them into
+HTTP APIs before :class:`~adam_identification.database.mc3d.MC3DClient` maps them into
 :class:`~adam_identification.database.crystal_provider.CrystalCandidate` or
-:class:`~adam_identification.database.models.Material`. Keeping wire shape and mapping logic
+:class:`~adam_identification.models.Material`. Keeping wire shape and mapping logic
 separate from the client's HTTP/caching/retry orchestration keeps each module
 a manageable size.
 
-Also holds pure, network-free helpers used only by the MC3D mapping path:
-OPTIMADE reduced-formula canonicalization, lattice-parameter computation,
-Cartesian-to-fractional coordinate conversion, and OPTIMADE species/site
-consistency validation. Space-group-to-crystal-system mapping and the
-underlying single-site occupancy check live in
-``adam_identification.database.crystal_structure_checks`` instead, since neither depends on
-MC3D's wire format.
+Also holds pure, network-free helpers for mapping an OPTIMADE structure,
+used by the MC3D and MC2D clients: OPTIMADE reduced-formula canonicalization,
+lattice-parameter computation, Cartesian-to-fractional coordinate conversion,
+and OPTIMADE species/site consistency validation. Space-group-to-crystal-system
+mapping and the underlying single-site occupancy check live in
+``adam_identification.database.crystal_structure_checks`` instead, since neither depends on the
+OPTIMADE wire format.
 
 Cross-references:
-    - ``adam_identification.database.apis.mc3d`` — the client that consumes this module.
+    - ``adam_identification.database.mc3d`` — the client that consumes this module.
+    - ``adam_identification.database.mc2d`` and ``mc2d_models`` — reuse the
+      helpers and extend the OPTIMADE attribute model.
     - ``adam_identification.database.crystal_structure_checks`` — provider-neutral
       structure-validation helpers shared across database clients.
 """
@@ -42,7 +44,7 @@ class OptimadeStructureAttributes(BaseModel):
     A candidate-search response and a single-structure hydration response
     request different, non-overlapping subsets of these fields, so every
     field here is optional at the wire level —
-    :class:`~adam_identification.database.apis.mc3d.MC3DClient` enforces which combination
+    :class:`~adam_identification.database.mc3d.MC3DClient` enforces which combination
     is actually required for each call.
     """
 
@@ -157,7 +159,7 @@ class CoreBaseSourceInfo(BaseModel):
     """``info`` block of one ``core_base.source`` entry.
 
     Fields are ``None`` when the API did not report the flag — never coerce
-    to ``False`` (mirrors :class:`~adam_identification.database.models.MC3DSourceRecord`).
+    to ``False`` (mirrors :class:`~adam_identification.models.MC3DSourceRecord`).
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -295,7 +297,7 @@ def cartesian_to_fractional(
     Uses ``fractional = cartesian @ inverse(lattice)`` with ``lattice`` rows
     as the three basis vectors. Works for non-orthogonal cells. Validates a
     Cartesian round-trip before returning, so a bad inversion never reaches
-    :class:`~adam_identification.database.models.CrystalStructure`, then wraps the result
+    :class:`~adam_identification.models.CrystalStructure`, then wraps the result
     into ``[0, 1)``.
 
     Args:
@@ -313,21 +315,19 @@ def cartesian_to_fractional(
     """
     lattice = np.asarray(lattice_vectors, dtype=np.float64)
     if lattice.shape != (3, 3) or not np.all(np.isfinite(lattice)):
-        raise DatabaseAPIError("MC3D lattice vectors are not a finite 3x3 matrix.")
+        raise DatabaseAPIError("Lattice vectors are not a finite 3x3 matrix.")
     if abs(np.linalg.det(lattice)) < 1e-10:
-        raise DatabaseAPIError("MC3D lattice vectors are singular (zero-volume cell).")
+        raise DatabaseAPIError("Lattice vectors are singular (zero-volume cell).")
 
     cartesian = np.asarray(cartesian_positions, dtype=np.float64)
     if cartesian.ndim != 2 or cartesian.shape[1] != 3:
-        raise DatabaseAPIError("MC3D Cartesian site positions are not an Nx3 array.")
+        raise DatabaseAPIError("Cartesian site positions are not an Nx3 array.")
 
     fractional = cartesian @ np.linalg.inv(lattice)
 
     reconstructed = fractional @ lattice
     if not np.allclose(reconstructed, cartesian, atol=round_trip_atol):
-        raise DatabaseAPIError(
-            "Cartesian-to-fractional round-trip exceeded tolerance for an MC3D structure."
-        )
+        raise DatabaseAPIError("Cartesian-to-fractional round-trip exceeded tolerance.")
 
     wrapped = np.mod(fractional, 1.0)
     # Floating-point noise around an exact lattice point (e.g. a Cartesian
@@ -365,16 +365,16 @@ def validate_species_at_sites(
     for entry in species:
         name = entry.get("name")
         if not isinstance(name, str):
-            raise DatabaseAPIError("MC3D species entry is missing a name.")
+            raise DatabaseAPIError("Species entry is missing a name.")
         if name in by_name:
-            raise DatabaseAPIError(f"Duplicate MC3D species name {name!r}.")
+            raise DatabaseAPIError(f"Duplicate species name {name!r}.")
         by_name[name] = entry
 
     name_to_element: dict[str, str] = {}
     for name in species_at_sites:
         site_species = by_name.get(name)
         if site_species is None:
-            raise DatabaseAPIError(f"MC3D site references undefined species {name!r}.")
+            raise DatabaseAPIError(f"Site references undefined species {name!r}.")
         symbols = site_species.get("chemical_symbols") or []
         concentration = site_species.get("concentration") or []
         name_to_element[name] = assert_ordered_site(symbols, concentration, site_label=name)
