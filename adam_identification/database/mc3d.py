@@ -16,22 +16,19 @@ Request budget (never exceeded per call):
 
 Cross-references:
     - ``adam_identification.database.crystal_provider`` — ``CrystalCandidate``, ``CrystalProvider``.
-    - ``adam_identification.database.mc3d_models`` — private wire models and mapping helpers.
+    - ``adam_identification.database.mc3d_models`` — private wire models and pure mapping helpers.
+    - ``adam_identification.database.materials_cloud`` — ``MaterialsCloudClient``,
+      the HTTP transport this client inherits.
     - ``adam_identification.database.crystal_structure_checks`` — shared, database-neutral
       structure-validation helpers used while mapping a response.
-    - ``adam_identification.exceptions`` — ``DatabaseHTTPError``, ``MaterialNotFoundError``.
-    - ``adam_identification.database.retry`` — status-code-based transient retry policy.
+    - ``adam_identification.exceptions`` — ``DatabaseAPIError``, ``MaterialNotFoundError``.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 from collections import OrderedDict
 from enum import StrEnum
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _pkg_version
-from typing import Any
 
 import httpx
 from pydantic import ValidationError
@@ -40,6 +37,7 @@ from adam_identification.database.crystal_provider import CrystalCandidate, Crys
 from adam_identification.database.crystal_structure_checks import (
     crystal_system_from_space_group_number,
 )
+from adam_identification.database.materials_cloud import MaterialsCloudClient
 from adam_identification.database.mc3d_models import (
     CoreBaseProvenanceLink,
     CoreBaseRecord,
@@ -52,12 +50,7 @@ from adam_identification.database.mc3d_models import (
     to_optimade_reduced_formula,
     validate_species_at_sites,
 )
-from adam_identification.database.retry import retry_on_transient_error
-from adam_identification.exceptions import (
-    DatabaseAPIError,
-    DatabaseHTTPError,
-    MaterialNotFoundError,
-)
+from adam_identification.exceptions import DatabaseAPIError, MaterialNotFoundError
 from adam_identification.models import (
     AtomicPosition,
     CrystalStructure,
@@ -70,22 +63,9 @@ from adam_identification.models import (
 
 logger = logging.getLogger(__name__)
 
-try:
-    _ADAM_VERSION = _pkg_version("adam-identification")
-except PackageNotFoundError:  # pragma: no cover - editable/dev install edge case
-    _ADAM_VERSION = "0.0.0"
-
-_USER_AGENT = f"ADaM/{_ADAM_VERSION} MC3DClient (+https://github.com/line-jelver/ADaM)"
-
 _OPTIMADE_ROOT = "https://optimade.materialscloud.org/main"
 _MCXD_ROOT = "https://mcxd-api.materialscloud.org/mc3d"
 _AIIDA_ROOT = "https://aiida.materialscloud.org"
-
-#: Decoded-body cap for a single metadata or structure response. MC3D's
-#: bounded, single-structure/single-record endpoints never legitimately
-#: return anything close to this size; it exists only as a defensive ceiling
-#: against an anomalously large response.
-_MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 
 _SEARCH_RESPONSE_FIELDS = (
     "chemical_formula_reduced,nsites,_mcloud_mc3d_id,_mcloud_source_db,"
@@ -119,21 +99,21 @@ class MC3DDataset(StrEnum):
     PBESOL_V2 = "pbesol-v2"
 
 
-class MC3DClient:
+class MC3DClient(MaterialsCloudClient):
     """Client for Materials Cloud's MC3D structure database.
 
     Implements :class:`~adam_identification.database.crystal_provider.CrystalProvider`
-    against MC3D's public OPTIMADE and MCXD-metadata REST APIs.
+    against MC3D's public OPTIMADE and MCXD-metadata REST APIs. The HTTP
+    transport is inherited from
+    :class:`~adam_identification.database.materials_cloud.MaterialsCloudClient`.
 
     Args:
-        dataset: MC3D dataset to query. Defaults to
-            :attr:`MC3DDataset.PBE_V1` — the long-established, already-
-            qualified method. Materials computed with the newer
-            ``pbesol-v2`` methodology have not yet had their pseudopotential
-            compatibility and relaxation behavior qualified elsewhere in
-            ADaM, so callers that intentionally target PBEsol-v2 must pass
-            ``dataset=MC3DDataset.PBESOL_V2`` explicitly rather than relying
-            on a default that could silently change later.
+        dataset: MC3D dataset to query. It selects only which published set
+            of structures is searched. It is independent of the
+            exchange-correlation functional of any later calculation.
+            Defaults to :attr:`MC3DDataset.PBE_V1`. Callers that target
+            ``pbesol-v2`` must pass ``dataset=MC3DDataset.PBESOL_V2``
+            explicitly rather than rely on a default that could change.
         client: Optional pre-built ``httpx.Client`` (e.g. for tests with a
             mocked transport). If omitted, this instance creates and owns
             one, with redirects disabled unconditionally — MC3D's JSON
@@ -152,6 +132,7 @@ class MC3DClient:
     """
 
     source: MaterialSource = MaterialSource.MC3D
+    provider_name = "MC3D"
 
     def __init__(
         self,
@@ -164,37 +145,11 @@ class MC3DClient:
         self.dataset = MC3DDataset(dataset)
         self._optimade_base = f"{_OPTIMADE_ROOT}/mc3d-{self.dataset.value}/v1"
         self._mcxd_base = f"{_MCXD_ROOT}/{self.dataset.value}"
-
-        if max_core_cache_entries < 1:
-            raise ValueError("max_core_cache_entries must be >= 1")
-        self._max_cache_entries = max_core_cache_entries
-
-        if client is not None:
-            self._client = client
-        else:
-            timeout = httpx.Timeout(connect=5.0, read=timeout_s, write=timeout_s, pool=timeout_s)
-            self._client = httpx.Client(
-                timeout=timeout,
-                follow_redirects=False,
-                headers={"Accept": "application/json", "User-Agent": _USER_AGENT},
-            )
-        self._owns_client = client is None
-
+        super().__init__(
+            client=client, timeout_s=timeout_s, max_core_cache_entries=max_core_cache_entries
+        )
         self._core_cache: OrderedDict[str, CoreBaseRecord] = OrderedDict()
         self._material_cache: OrderedDict[str, Material] = OrderedDict()
-        self.transient_retries = 0
-        """Transient MC3D retries consumed since client construction."""
-
-    def close(self) -> None:
-        """Close the underlying HTTP client if this instance created it."""
-        if self._owns_client:
-            self._client.close()
-
-    def __enter__(self) -> MC3DClient:
-        return self
-
-    def __exit__(self, *args: object) -> None:
-        self.close()
 
     # ── CrystalProvider interface ───────────────────────────────────────────
 
@@ -302,7 +257,7 @@ class MC3DClient:
             "page_limit": str(max_results),
             "response_fields": _SEARCH_RESPONSE_FIELDS,
         }
-        payload = self._get_json(
+        payload = self.get_json(
             f"{self._optimade_base}/structures",
             params=params,
             operation="search_candidates",
@@ -322,7 +277,7 @@ class MC3DClient:
             self._core_cache.move_to_end(mc3d_id)
             return cached
 
-        payload = self._get_json(
+        payload = self.get_json(
             f"{self._mcxd_base}/core_base/{mc3d_id}",
             operation="core_base",
             not_found_message=f"MC3D entry {mc3d_id!r} was not found.",
@@ -402,7 +357,7 @@ class MC3DClient:
             self._material_cache.move_to_end(structure_uuid)
             return cached
 
-        payload = self._get_json(
+        payload = self.get_json(
             f"{self._optimade_base}/structures/{structure_uuid}",
             params={"response_fields": _HYDRATE_RESPONSE_FIELDS},
             operation="hydrate",
@@ -558,99 +513,18 @@ class MC3DClient:
             provenance_links=provenance_links,
             record_url=f"https://mc3d.materialscloud.org/?id={mc3d_id}",
             aiida_node_url=(
-                self._aiida_node_url(final_calc.uuid) if final_calc is not None else None
+                self.aiida_node_url(final_calc.uuid) if final_calc is not None else None
             ),
         )
 
     def _map_provenance_link(self, link: CoreBaseProvenanceLink) -> MC3DProvenanceLink:
         return MC3DProvenanceLink(
-            label=link.label, uuid=link.uuid, url=self._aiida_node_url(link.uuid)
+            label=link.label, uuid=link.uuid, url=self.aiida_node_url(link.uuid)
         )
 
-    def _aiida_node_url(self, node_uuid: str) -> str:
+    def aiida_node_url(self, node_uuid: str) -> str:
+        """Return the REST URL of an AiiDA node in this client's dataset."""
         return f"{_AIIDA_ROOT}/mc3d-{self.dataset.value}/api/v4/nodes/{node_uuid}"
-
-    # ── Bounded LRU cache helper ─────────────────────────────────────────────
-
-    def _cache_put(self, cache: OrderedDict[str, Any], key: str, value: Any) -> None:
-        cache[key] = value
-        cache.move_to_end(key)
-        while len(cache) > self._max_cache_entries:
-            cache.popitem(last=False)
-
-    # ── HTTP transport (retry + status mapping + bounded streaming) ────────
-
-    def _get_json(
-        self,
-        url: str,
-        *,
-        operation: str,
-        params: dict[str, str] | None = None,
-        not_found_message: str | None = None,
-    ) -> Any:
-        def _once() -> Any:
-            return self._get_json_once(
-                url, params=params, operation=operation, not_found_message=not_found_message
-            )
-
-        outcome = retry_on_transient_error(_once, label=f"MC3D:{operation}")
-        self.transient_retries += outcome.transient_retries
-        return outcome.value
-
-    def _get_json_once(
-        self,
-        url: str,
-        *,
-        operation: str,
-        params: dict[str, str] | None,
-        not_found_message: str | None,
-    ) -> Any:
-        try:
-            body, status_code = self._stream_bounded(url, params)
-        except httpx.RequestError as error:
-            raise DatabaseAPIError(
-                f"MC3D network error during {operation} for {url}: {error}"
-            ) from error
-
-        if status_code == 404 and not_found_message is not None:
-            raise MaterialNotFoundError(not_found_message)
-
-        if status_code >= 400:
-            snippet = body.decode("utf-8", errors="replace")[:500]
-            raise DatabaseHTTPError(
-                f"MC3D {operation} returned HTTP {status_code} for {url}: {snippet}",
-                provider="MC3D",
-                operation=operation,
-                status_code=status_code,
-            )
-
-        try:
-            return json.loads(body)
-        except json.JSONDecodeError as error:
-            raise DatabaseAPIError(
-                f"MC3D {operation} returned a non-JSON body (HTTP {status_code}) for {url}."
-            ) from error
-
-    def _stream_bounded(self, url: str, params: dict[str, str] | None) -> tuple[bytes, int]:
-        """GET *url*, rejecting redirects and enforcing ``_MAX_RESPONSE_BYTES``.
-
-        Streams the response body so an oversized payload is aborted mid-
-        download rather than fully buffered first.
-        """
-        with self._client.stream("GET", url, params=params) as response:
-            if response.is_redirect:
-                location = response.headers.get("location", "<unknown>")
-                raise DatabaseAPIError(
-                    f"MC3D response redirected to {location!r}; refusing to follow."
-                )
-            chunks = bytearray()
-            for chunk in response.iter_bytes():
-                chunks.extend(chunk)
-                if len(chunks) > _MAX_RESPONSE_BYTES:
-                    raise DatabaseAPIError(
-                        f"MC3D response for {url} exceeded the {_MAX_RESPONSE_BYTES}-byte cap."
-                    )
-            return bytes(chunks), response.status_code
 
 
 __all__ = ["MC3DClient", "MC3DDataset"]
