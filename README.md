@@ -5,7 +5,7 @@ Database-grounded LLM agent for atomistic structure identification from natural-
 Given a description like `"silicon"`, `"caffeine"`, or `"rutile TiO2"`, the agent:
 
 1. Uses a language model to extract the chemical formula and any disambiguation hints (polymorph, space group, SMILES)
-2. Queries **Materials Cloud MC3D** by default (crystals; Materials Project when a key is set or requested) or **PubChem** (molecules) for matching candidates
+2. Queries **Materials Cloud MC3D** by default (crystals; Materials Project when a key is set or requested, **MC2D** for two-dimensional crystals when requested) or **PubChem** (molecules) for matching candidates
 3. Selects the correct phase or structural isomer
 4. Returns an `ase.Atoms` or `pymatgen.Structure` object ready for first-principles calculations
 
@@ -56,7 +56,7 @@ The package requires API keys loaded from environment variables or a `.env` file
 
 | Variable | Purpose | Required for |
 |---|---|---|
-| `MATERIALS_PROJECT_API_KEY` | Materials Project API | `--crystal-source materials-project`, or the `auto` fallback when the key is set. MC3D needs no key |
+| `MATERIALS_PROJECT_API_KEY` | Materials Project API | `--crystal-source materials-project`, or the `auto` fallback when the key is set. MC3D and MC2D need no key |
 | `GOOGLE_API_KEY` | Google Gemini | LLM provider key ``google`` |
 | `OPENAI_API_KEY` | OpenAI | Optional LLM provider |
 | `ANTHROPIC_API_KEY` | Anthropic Claude | Optional LLM provider |
@@ -194,12 +194,18 @@ adam-identify "silicon" --model gemini-3.1-pro-preview --work-dir ./runs/si
 adam-identify --batch queries.txt --model gemini-3.1-pro-preview --concurrency 5
 adam-identify --batch queries.txt --model gemini-3.1-pro-preview --save-dir structures/
 
+# Two-dimensional crystals from Materials Cloud MC2D, by description or by ID
+adam-identify "monolayer WSe2" --model gemini-3.1-pro-preview --crystal-source mc2d
+adam-identify mc2d-204 --model gemini-3.1-pro-preview
+
 # List available providers
 adam-identify --list-providers
 
 # Verbose (DEBUG logs and the full candidate list on ambiguity)
 adam-identify "TiO2" --model gemini-3.1-pro-preview --verbose
 ```
+
+`--crystal-source` (`crystal_source=` in Python) is `auto` (MC3D, then Materials Project if `MATERIALS_PROJECT_API_KEY` is set), `mc3d`, `mc2d`, or `materials-project`. MC2D is never part of the `auto` search, but an explicit `mc2d-<n>` ID resolves under `auto`. An MC2D structure is returned as published, in its cell with vacuum, and its space group is computed with spglib at 0.001 Å because the database publishes none. `--mc3d-dataset` (`pbe-v1`, `pbesol-v1`, `pbesol-v2`; default `pbesol-v2`) selects the published MC3D dataset and is unused with `mc2d`.
 
 On an ambiguous query the CLI prints a short table of Materials Project or PubChem options (mp_id / space group, or name / CID) plus suggested follow-up queries. Use `--verbose` for the full database list.
 
@@ -231,11 +237,11 @@ There is no default model: pass `model=` / `--model` for every call. The provide
 
 The `Material` object carries:
 - `material.chemical_formula` — reduced formula
-- `material.primary_id` — database id for the source that answered (`mc3d-…`, `mp-…`, or a PubChem CID)
-- `material.mp_id` / `material.mc3d_id` — set only for that database
+- `material.primary_id` — database id for the source that answered (`mc3d-…`, `mc2d-…`, `mp-…`, or a PubChem CID)
+- `material.mp_id` / `material.mc3d_id` / `material.mc2d_id` — set only for that database
 - `material.pc_cid` — PubChem Compound ID (molecules)
 - `material.structure` — `CrystalStructure` or `MoleculeStructure` with coordinates
-- `material.properties[0]` — `MC3DProperties` or `MaterialsProjectProperties`, depending on the source
+- `material.properties[0]` — `MC3DProperties`, `MC2DProperties` or `MaterialsProjectProperties`, depending on the source
 
 `IdentificationResult.trace` is a full `Trace`: extraction, candidate lists,
 selection decisions, `identification.outcome`, `needs_review`, LLM call records

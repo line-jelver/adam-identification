@@ -469,7 +469,7 @@ class TestErrorHandling:
         assert len(handler.requests) == 1
 
     def test_oversized_response_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("adam_identification.database.mc3d._MAX_RESPONSE_BYTES", 10)
+        monkeypatch.setattr("adam_identification.database.materials_cloud._MAX_RESPONSE_BYTES", 10)
         client, _ = _client(lambda r: httpx.Response(200, json=_load("core_base_mc3d-19249.json")))
         with pytest.raises(DatabaseAPIError, match="byte cap"):
             client.get_by_id("mc3d-19249")

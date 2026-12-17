@@ -7,6 +7,7 @@ import pytest
 from adam_identification.database.crystal_structure_checks import (
     assert_ordered_site,
     crystal_system_from_space_group_number,
+    space_group_from_cell,
 )
 from adam_identification.exceptions import DatabaseAPIError
 
@@ -60,3 +61,31 @@ class TestAssertOrderedSite:
     def test_error_message_includes_site_label(self) -> None:
         with pytest.raises(DatabaseAPIError, match="'my-site'"):
             assert_ordered_site([], [], site_label="my-site")
+
+
+class TestSpaceGroupFromCell:
+    # 1H-MoS2 monolayer in a hexagonal cell with 23.15 Å along the vacuum axis.
+    _LATTICE = [[3.18818, 0.0, 0.0], [-1.59409, 2.761044, 0.0], [0.0, 0.0, 23.1547]]
+    _POSITIONS = [
+        (1 / 3, 2 / 3, 0.5),
+        (2 / 3, 1 / 3, 0.432691),
+        (2 / 3, 1 / 3, 0.567309),
+    ]
+
+    def test_returns_symbol_and_number(self) -> None:
+        result = space_group_from_cell(
+            self._LATTICE, self._POSITIONS, ["Mo", "S", "S"], symprec=1e-3
+        )
+        assert result == ("P-6m2", 187)
+
+    def test_distinguishes_species(self) -> None:
+        """Two sites of one element form bcc; of two elements, the CsCl structure."""
+        cubic = [[3.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 3.0]]
+        sites = [(0.0, 0.0, 0.0), (0.5, 0.5, 0.5)]
+        assert space_group_from_cell(cubic, sites, ["Fe", "Fe"], symprec=1e-3) == ("Im-3m", 229)
+        assert space_group_from_cell(cubic, sites, ["Cs", "Cl"], symprec=1e-3) == ("Pm-3m", 221)
+
+    def test_cell_spglib_rejects_raises(self) -> None:
+        overlapping = [self._POSITIONS[0], self._POSITIONS[1], self._POSITIONS[1]]
+        with pytest.raises(DatabaseAPIError, match="space group"):
+            space_group_from_cell(self._LATTICE, overlapping, ["Mo", "S", "S"], symprec=1e-3)

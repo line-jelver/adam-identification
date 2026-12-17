@@ -1,0 +1,63 @@
+{
+  "general": {
+    "formula": "WSe2",
+    "formula_hill": "Se2W",
+    "space_group_number": 187,
+    "prototype": "MoS2",
+    "abundance": 5.0000000000000004e-08,
+    "structure_relaxed_uuid": "5b7e042f-5fb3-45de-906b-5e5acb538a8d",
+    "structure_extracted_uuid": "3d52bc42-207d-4b51-939a-bee4cda9c1a3",
+    "citations": [
+      "Mounet18"
+    ]
+  },
+  "parents_3d": [
+    {
+      "binding_energy_df2": {
+        "uuid": "3b01269d-7b50-4fac-8107-ec3661467014",
+        "value": 22.583884974469
+      },
+      "binding_energy_rvv10": {
+        "uuid": "bb195a6f-9f26-47c4-8fd4-2caf5bd7b974",
+        "value": 29.970223535394002
+      },
+      "delta_df2": {
+        "uuid": "4a47a554-26a1-483a-aa5a-a4a05f59b24c",
+        "value": 0.284917990080775
+      },
+      "delta_rvv10": {
+        "uuid": "3f95f92f-3f8c-45fc-9eb8-8586f1f32b9b",
+        "value": 0.266371559301901
+      },
+      "formula": "Se4W2",
+      "initial_structure_uuid": "4611c607-11aa-42eb-a86a-d8d63408158e",
+      "opt_structure_df2_uuid": "b63c3523-3a5d-4eec-801a-a2a2eae5caae",
+      "opt_structure_revpbe_uuid": "93397696-c687-407b-965e-4ff12c029f60",
+      "opt_structure_rvv10_uuid": "036a16eb-03e8-4629-885a-1f17e6812890",
+      "source_db": "COD",
+      "source_db_id": "9012193",
+      "space_group_number": 194
+    }
+  ],
+  "electronic": {
+    "bands_uuid": "9a6562a2-4802-4dca-9ce1-d04ad8b9c12a",
+    "band_gap": {
+      "uuid": "3ac2249e-cf3d-40e5-bd7c-646c5a019814",
+      "value": 1.57512154861096
+    },
+    "fermi_energy": {
+      "uuid": "005236f6-74fa-4361-a685-e20970726735",
+      "value": [
+        -5.17147458398415
+      ]
+    },
+    "magnetic_state": "non-magnetic",
+    "absolute_magnetization": null,
+    "total_magnetization": null
+  },
+  "vibrational": {
+    "phonon_bands_uuid": "6c42204a-7c69-4250-82dd-5e40f8241328",
+    "unstable": false
+  },
+  "id": "mc2d-247"
+}

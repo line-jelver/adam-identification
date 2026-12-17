@@ -1,0 +1,117 @@
+{
+  "data": {
+    "id": "d25962ea-3c39-4e86-9333-2baf8f31a1a8",
+    "relationships": null,
+    "links": null,
+    "type": "structures",
+    "attributes": {
+      "chemical_formula_reduced": "MoS2",
+      "dimension_types": [
+        1,
+        1,
+        0
+      ],
+      "lattice_vectors": [
+        [
+          3.1881795204,
+          0.0,
+          0.0
+        ],
+        [
+          -1.5940897602,
+          2.7610444565,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          23.1547020881
+        ]
+      ],
+      "cartesian_site_positions": [
+        [
+          0.0,
+          1.8406963043,
+          11.577351044
+        ],
+        [
+          1.5940897602,
+          0.9203481522,
+          10.0188259936
+        ],
+        [
+          1.5940897602,
+          0.9203481522,
+          13.1358760945
+        ]
+      ],
+      "nsites": 3,
+      "species": [
+        {
+          "name": "S",
+          "chemical_symbols": [
+            "S"
+          ],
+          "concentration": [
+            1.0
+          ],
+          "mass": null,
+          "original_name": null,
+          "attached": null,
+          "nattached": null
+        },
+        {
+          "name": "Mo",
+          "chemical_symbols": [
+            "Mo"
+          ],
+          "concentration": [
+            1.0
+          ],
+          "mass": null,
+          "original_name": null,
+          "attached": null,
+          "nattached": null
+        }
+      ],
+      "species_at_sites": [
+        "Mo",
+        "S",
+        "S"
+      ],
+      "structure_features": [],
+      "_mcloud_band_gap": 1.62050656833567
+    }
+  },
+  "meta": {
+    "query": {
+      "representation": "/main/mc2d/v1/structures/d25962ea-3c39-4e86-9333-2baf8f31a1a8?response_fields=chemical_formula_reduced%2Clattice_vectors%2Ccartesian_site_positions%2Cspecies%2Cspecies_at_sites%2Cnsites%2Cstructure_features%2Cdimension_types%2C_mcloud_band_gap"
+    },
+    "api_version": "1.2.0",
+    "more_data_available": false,
+    "schema": "https://schemas.optimade.org/openapi/v1.2.0/optimade.json",
+    "time_stamp": "2026-11-10T15:36:57.587415",
+    "data_returned": 1,
+    "provider": {
+      "name": "Materials Cloud",
+      "description": "A platform for Open Science built for seamless sharing of resources in computational materials science",
+      "prefix": "mcloud",
+      "homepage": "https://www.materialscloud.org/"
+    },
+    "data_available": 2683,
+    "implementation": {
+      "name": "OPTIMADE Python Tools",
+      "version": "1.4.1",
+      "homepage": "https://optimade.org/optimade-python-tools",
+      "source_url": "https://github.com/Materials-Consortia/optimade-python-tools",
+      "maintainer": {
+        "email": "dev@optimade.org"
+      },
+      "issue_tracker": "https://github.com/Materials-Consortia/optimade-python-tools/issues"
+    }
+  },
+  "included": [],
+  "links": {
+    "next": null
+  }
+}

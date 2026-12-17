@@ -3,8 +3,8 @@
 Takes a natural language description of a material or molecule and resolves it
 to a canonical :class:`~adam_identification.models.Material`.
 
-* **Crystal path** — an explicit database ID (``mc3d-<n>`` or ``mp-<n>``) is
-  resolved directly; otherwise a formula is extracted by the LLM and searched
+* **Crystal path** — an explicit database ID (``mc3d-<n>``, ``mc2d-<n>``
+  or ``mp-<n>``) is resolved directly; otherwise a formula is extracted by the LLM and searched
   via a :class:`~adam_identification.database.crystal_retrieval.CrystalRetriever`
   (narrow → wide phase selection).  Returns a ``Material`` with
   ``CrystalStructure``.
@@ -142,8 +142,8 @@ class MaterialIdentifier:
     path and ``domain="crystal"`` triggers the crystal-retriever path.
 
     Crystal identification:
-        0. **Explicit-ID fast path** — a query that is exactly ``mc3d-<n>`` or
-           ``mp-<n>`` is resolved via the retriever and skips the LLM.
+        0. **Explicit-ID fast path** — a query that is exactly ``mc3d-<n>``,
+           ``mc2d-<n>`` or ``mp-<n>`` is resolved via the retriever and skips the LLM.
         1. **Formula extraction** — LLM extracts formula, domain, and
            ``search_name``.  If ``decision="clarify"``, raises
            :class:`~adam_identification.exceptions.ClarificationNeededError`.

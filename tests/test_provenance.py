@@ -81,6 +81,18 @@ def test_schema_file_matches_model() -> None:
     assert "adam_identification_version" in text
 
 
+def test_set_material_records_the_mc2d_id() -> None:
+    material = _si_material().model_copy(
+        update={"source": MaterialSource.MC2D, "mp_id": None, "mc2d_id": "mc2d-204"}
+    )
+    trace = Trace(query="mc2d-204")
+    trace.set_material(material)
+    assert trace.material is not None
+    assert trace.material.source == "mc2d"
+    assert trace.material.mc2d_id == "mc2d-204"
+    assert trace.material.mp_id is None
+
+
 def test_load_preserves_running(tmp_path: Path) -> None:
     store = TraceStore(tmp_path)
     trace = Trace(query="silicon")

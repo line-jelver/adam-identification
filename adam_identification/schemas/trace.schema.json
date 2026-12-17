@@ -543,6 +543,18 @@
           "default": null,
           "title": "Mc3D Id"
         },
+        "mc2d_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mc2D Id"
+        },
         "pc_cid": {
           "anyOf": [
             {
